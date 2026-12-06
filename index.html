@@ -56,6 +56,7 @@ body.mob #mbar{display:flex}body.mob.dock #mbar{display:none}#cr input[type=rang
 <h1>⚡ Simulasi SUTET 3D</h1>
 <small>Urutan: nyalakan reaktor (panel kanan) → buka katup turbin → pasang sikring → tutup breaker</small>
 <div class="row">
+<button id="bSafe" class="on">🛡️ Mode Stabil: OFF</button>
 <button id="bGen">Katup turbin: TUTUP</button>
 <button id="bFuse">2. Pasang sikring</button>
 <button id="bBrk">3. Breaker: BUKA</button>
@@ -93,7 +94,7 @@ Suhu trafo/sikring: <b id="ht">0</b>%
 <div class='row'>
 <div class='pn2'><b>REAKTOR</b><br><button id='cTyp'></button><button id='cMode'></button><br><small>Sakelar sistem otomatis (AUTO / NONAKTIF):</small><br><button id='cA0'></button><button id='cA1'></button><button id='cA2'></button><button id='cA3'></button><button id='cA4'></button><button id='cA5'></button><button id='cA6'></button><br><small>Pompa sirkulasi utama (MCP)</small><br><button id='cp0'></button><button id='cp1'></button><button id='cp2'></button><button id='cp3'></button><button id='cp4'></button><button id='cp5'></button><button id='cp6'></button><button id='cp7'></button><br>Batang kontrol manual: <b id='cRv'>100</b>%<input id='cRod' type='range' min='0' max='100' value='100'><br>Batang otomatis AR: <b id='cArv'>50</b>%<input id='cAr' type='range' min='0' max='100' value='50'><div id='cOrm'></div><button id='cVal'></button><button id='cEccs'></button><button id='cProt'></button><br><button id='cCov'></button><button id='cAZ' class='az'>AZ-5</button><button id='cAZr'>Reset AZ-5</button><br><button id='cRepR' class='danger' style='display:none'></button></div>
 <div class='pn2'><b>BATANG KONTROL (19)</b><br><button id='rAllIn'>Semua MASUK</button><button id='rAllOut'>Semua TARIK</button><button id='rHalf'>Semua 50%</button><br><button id='rC0'>Tengah</button><button id='rC1'>Cincin 1</button><button id='rC2'>Cincin 2</button><button id='rAlt'>Selang-seling</button><div id='rgrid' class='row'></div><small>Geser ke atas = batang ditarik (daya naik). Angka kecil = posisi nyata. Merah = macet. Dikunci saat otomatis/SCRAM.</small></div>
-<div class='pn2'><b>TURBIN &amp; GENERATOR</b><br><button id='cTur'></button><button id='cExc'></button><button id='cBrk'></button></div>
+<div class='pn2'><b>TURBIN &amp; GENERATOR</b><br><button id='cSafe'></button><button id='cTur'></button><button id='cExc'></button><button id='cBrk'></button></div>
 <div class='pn2'><b>TRAFO &amp; GARDU</b><br><button id='cGtr'></button><button id='cDtr'></button><br><button id='cFuse'></button><button id='cByp'></button><button id='cCool'></button><br>Tegangan: <b id='cVv'>200</b> kV<input id='cV' type='range' min='100' max='500' step='10' value='200'><button id='cRepT' class='danger' style='display:none'></button></div>
 <div class='pn2'><b>JARINGAN &amp; RUMAH</b><br>Beban: <b id='cDv'>300</b> MW<input id='cDs' type='range' min='0' max='1500' step='10' value='300'><button id='cSurge'></button><button id='cReb'>🏠 Bangun ulang rumah</button><div id='cInfo'></div></div></div>
 <div class='row'>
@@ -110,21 +111,26 @@ Suhu trafo/sikring: <b id="ht">0</b>%
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),rnd=(a,b)=>a+Math.random()*(b-a);
-const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const _lowEnd=(matchMedia('(pointer:coarse)').matches||innerWidth<760||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4)||(navigator.deviceMemory&&navigator.deviceMemory<=4));
+const cvEl=$('c');cvEl.addEventListener('webglcontextlost',e=>{e.preventDefault();console.warn('WebGL context lost, recovering...')},false);
+const R=new THREE.WebGLRenderer({canvas:cvEl,antialias:!_lowEnd,powerPreference:'high-performance',stencil:false,failIfMajorPerformanceCaveat:false});R.setPixelRatio(Math.min(devicePixelRatio,_lowEnd?1:1.35));
 const S=new THREE.Scene();S.background=new THREE.Color(0x070b18);S.fog=new THREE.FogExp2(0x070b18,.0035);
 const cam=new THREE.PerspectiveCamera(55,1,.5,1500);
 S.add(new THREE.AmbientLight(0x56689c,.8));
 const moon=new THREE.DirectionalLight(0xa8bcff,.7);moon.position.set(-80,120,60);S.add(moon);
-const M=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:.2},o));
-function box(w,h,d,x,y,z,m,p){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);(p||S).add(o);return o}
-function cyl(r1,r2,h,x,y,z,m,p){const o=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,12),m);o.position.set(x,y,z);(p||S).add(o);return o}
+const _mc=new Map(),_gc=new Map();
+const M=(c,o)=>{if(!o){let m=_mc.get(c);if(!m){m=new THREE.MeshLambertMaterial({color:c});_mc.set(c,m)}return m}return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:.2},o))};
+const _bg=(w,h,d)=>{const k=w+'_'+h+'_'+d;let g=_gc.get(k);if(!g){g=new THREE.BoxGeometry(w,h,d);_gc.set(k,g)}return g};
+const _cg=(r1,r2,h)=>{const k='c_'+r1+'_'+r2+'_'+h;let g=_gc.get(k);if(!g){g=new THREE.CylinderGeometry(r1,r2,h,10);_gc.set(k,g)}return g};
+function box(w,h,d,x,y,z,m,p){const o=new THREE.Mesh(_bg(w,h,d),m);o.position.set(x,y,z);(p||S).add(o);return o}
+function cyl(r1,r2,h,x,y,z,m,p){const o=new THREE.Mesh(_cg(r1,r2,h),m);o.position.set(x,y,z);(p||S).add(o);return o}
 function line(pts,col){const g=new THREE.BufferGeometry().setFromPoints(pts),l=new THREE.Line(g,new THREE.LineBasicMaterial({color:col}));S.add(l);return l}
 const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
 // tanah & zona ROW
 const gr=new THREE.Mesh(new THREE.PlaneGeometry(700,450),M(0x16301c));gr.rotation.x=-Math.PI/2;S.add(gr);
 const row=new THREE.Mesh(new THREE.PlaneGeometry(175,24),new THREE.MeshBasicMaterial({color:0xff2222,transparent:true,opacity:.2}));
 row.rotation.x=-Math.PI/2;row.position.set(37,.08,0);S.add(row);
-for(let i=0;i<40;i++){const x=rnd(-120,180),z=rnd(-120,120);if(Math.abs(z)<16&&x>-90&&x<140)continue;cyl(.4,.5,3,x,1.5,z,M(0x4a3320));const t=new THREE.Mesh(new THREE.ConeGeometry(2.2,6,8),M(0x14401f));t.position.set(x,6,z);S.add(t)}
+{const _cgTree=new THREE.ConeGeometry(2.2,6,7),_mTrunk=M(0x4a3320),_mLeaf=M(0x14401f);for(let i=0;i<40;i++){const x=rnd(-120,180),z=rnd(-120,120);if(Math.abs(z)<16&&x>-90&&x<140)continue;cyl(.4,.5,3,x,1.5,z,_mTrunk);const t=new THREE.Mesh(_cgTree,_mLeaf);t.position.set(x,6,z);S.add(t)}}
 // Generator
 const gB=box(16,9,11,-78,4.5,0,M(0x4b5563,{transparent:true,opacity:.5}));
 cyl(.9,.9,10,-78,4.2,0,M(0x9aa0aa,{metalness:.7})).rotation.x=Math.PI/2;cyl(2.4,2.4,5,-78,4.2,-3,M(0x2c5f8a)).rotation.x=Math.PI/2;
@@ -184,37 +190,49 @@ for(let i=0;i<3;i++)line([V3(115,9,-2.4+i*2.4),V3(115,10,PZ[i]*.4)],0x777777);
 // Rumah
 const houses=[],wins=[];
 function house(x,z,fl,illegal){const g=new THREE.Group();g.position.set(x,0,z);S.add(g);const h=fl*4,col=[0xc9a77c,0xb5c4a1,0xd8c3d0,0x9fb7cc][Math.floor(Math.random()*4)];
-const body=box(6,h,5,0,h/2,0,M(col),g);const r=new THREE.Mesh(new THREE.ConeGeometry(5,2.5,4),M(0x8a3b2c));r.rotation.y=Math.PI/4;r.position.y=h+1.25;g;g.add(r);
+const body=box(6,h,5,0,h/2,0,new THREE.MeshLambertMaterial({color:col}),g);const r=new THREE.Mesh(new THREE.ConeGeometry(5,2.5,4),M(0x8a3b2c));r.rotation.y=Math.PI/4;r.position.y=h+1.25;g;g.add(r);
 const ws=[];for(let f=0;f<fl;f++)for(const sx of[-1.5,1.5]){const m=new THREE.MeshBasicMaterial({color:0x1a1d28}),w=new THREE.Mesh(new THREE.PlaneGeometry(1.4,1.4),m);w.position.set(sx,f*4+2.2,2.52);g.add(w);ws.push(m)}
 let top=null;if(illegal){cyl(.1,.1,6,0,h+3.5,0,M(0xcccccc),g);top=V3(x,h+6.5,z)}
 const o={g,ws,illegal,top,body,roof:r,h,col,dmg:0,fire:false,burn:0,limit:6,dead:false,fl:[]};houses.push(o);if(!illegal){const l=line([V3(115,6,0),V3(x,h+1,z)],0x555555)}return o}
 [[105,18],[118,22],[132,16],[105,-18],[118,-24],[132,-16]].forEach(p=>house(p[0],p[1],1+Math.floor(Math.random()*2)));
 const ILL=[[0,3],[35,-4],[68,5]];
 // Partikel
-const N=2500,pp=new Float32Array(N*3),pc=new Float32Array(N*3),pv=new Float32Array(N*3),pl=new Float32Array(N),pg=new Float32Array(N),pk=new Float32Array(N*3);let pi=0;
+const N=650,pp=new Float32Array(N*3),pc=new Float32Array(N*3),pv=new Float32Array(N*3),pl=new Float32Array(N),pg=new Float32Array(N),pk=new Float32Array(N*3);let pi=0,_pAct=0;
 const pgeo=new THREE.BufferGeometry();pgeo.setAttribute('position',new THREE.BufferAttribute(pp,3));pgeo.setAttribute('color',new THREE.BufferAttribute(pc,3));
 const pts=new THREE.Points(pgeo,new THREE.PointsMaterial({size:1.5,vertexColors:true,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));pts.frustumCulled=false;S.add(pts);
-function emit(p,n,sp,col,g,life){for(let k=0;k<n;k++){const i=pi++%N,a=rnd(0,6.28);pp.set([p.x,p.y,p.z],i*3);pv.set([Math.cos(a)*sp*rnd(.1,1),sp*rnd(.1,1),Math.sin(a)*sp*rnd(.1,1)],i*3);pl[i]=rnd(.4,1)*life;pg[i]=g;pk.set(col,i*3)}}
+function emit(p,n,sp,col,g,life){_pAct=1;const cnt=Math.min(n,_lowEnd?55:95);for(let k=0;k<cnt;k++){const i=pi++%N,a=rnd(0,6.28);pp.set([p.x,p.y,p.z],i*3);pv.set([Math.cos(a)*sp*rnd(.1,1),sp*rnd(.1,1),Math.sin(a)*sp*rnd(.1,1)],i*3);pl[i]=rnd(.4,1)*life;pg[i]=g;pk.set(col,i*3)}}
 // Busur listrik
 const arcG=new THREE.BufferGeometry().setFromPoints(Array.from({length:12},()=>V3()));
 const arcL=new THREE.Line(arcG,new THREE.LineBasicMaterial({color:0xcfe6ff}));arcL.visible=false;arcL.frustumCulled=false;S.add(arcL);
+const boltG=new THREE.BufferGeometry().setFromPoints([V3(),V3(),V3(),V3(),V3()]);
+const boltL=new THREE.Line(boltG,new THREE.LineBasicMaterial({color:0xffffff}));boltL.visible=false;boltL.frustumCulled=false;S.add(boltL);let _boltT=0;
 const arcLight=new THREE.PointLight(0x9fc4ff,0,60);S.add(arcLight);
 const fb=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xff8a1f,transparent:true}));fb.visible=false;fb.position.set(-58,5,0);S.add(fb);
 const bl=new THREE.PointLight(0xffaa44,0,150);bl.position.set(-58,8,0);S.add(bl);
 const cor=ins.map(p=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.9,8,6),new THREE.MeshBasicMaterial({color:0x9fd0ff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));m.position.copy(p);S.add(m);return m});
 // Audio
 let AC,hum,hg;function audio(){if(AC)return;AC=new(window.AudioContext||window.webkitAudioContext)();hum=AC.createOscillator();hum.type='sawtooth';hum.frequency.value=100;hg=AC.createGain();hg.gain.value=0;hum.connect(hg).connect(AC.destination);hum.start()}
-function noise(d,v){if(!AC)return;const b=AC.createBuffer(1,AC.sampleRate*d,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/a.length,2);const s=AC.createBufferSource(),g=AC.createGain();g.gain.value=v;s.buffer=b;s.connect(g).connect(AC.destination);s.start()}
+let _nb=null;function noise(d,v){if(!AC)return;try{if(AC.state==='suspended')AC.resume();if(!_nb){const len=Math.min(AC.sampleRate*2,96000);_nb=AC.createBuffer(1,len,AC.sampleRate);const a=_nb.getChannelData(0);for(let i=0;i<len;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/len,2)}const s=AC.createBufferSource(),g=AC.createGain();g.gain.value=Math.min(1,v);s.buffer=_nb;s.connect(g).connect(AC.destination);s.start(0,0,Math.min(d,2))}catch(e){}}
 // State
-const st={au:[0,0,0,0,0,0,0],ar:50,gt:280,eccsLock:false,sc86:false,cam:0,ts:1,diff:1,evT:30,score:0,fw:75,bor:0,htr:false,spr:false,dump:false,off:true,dsl:false,dslR:0,pw:1,arr:true,rcl:false,rt:0,relay:130,fd:[1,1,1],fault:false,rep:0,badT:0,bad:0,frz:0,ms:0,mp:0,exc:true,cool:true,gtr:true,dtr:true,rbmk:false,noProt:false,cover:false,X:0,I:0,tip:0,sp:false,Vo:0,ld:0,dem:300,deliv:0,brown:false,freq:0,kwh:0,mode:0,rod:100,rodT:100,rd:Array(19).fill(100),rt:Array(19).fill(100),stk:Array(19).fill(0),pump:0,tgt:80,P:0,dec:0,T:280,lv:100,dmg:0,pr:30,valve:false,eccs:false,scram:false,rx:false,steam:false,Pe:0,MW:0,fireR:0,rad:0,fbR:9,gen:false,rpm:0,brk:false,fuse:true,byp:false,exp:false,V:200,surge:0,heat:0,arcN:0,arcT:3,arcOn:0,nextSurge:25,shake:0,fire:0,fbT:9,flash:0};
+const st={safeMode:false,au:[0,0,0,0,0,0,0],ar:50,gt:280,eccsLock:false,sc86:false,cam:0,ts:1,diff:1,evT:30,score:0,fw:75,bor:0,htr:false,spr:false,dump:false,off:true,dsl:false,dslR:0,pw:1,arr:true,rcl:false,rt:0,relay:130,fd:[1,1,1],fault:false,rep:0,badT:0,bad:0,frz:0,ms:0,mp:0,exc:true,cool:true,gtr:true,dtr:true,rbmk:false,noProt:false,cover:false,X:0,I:0,tip:0,sp:false,Vo:0,ld:0,dem:300,deliv:0,brown:false,freq:0,kwh:0,mode:0,rod:100,rodT:100,rd:Array(19).fill(100),rt:Array(19).fill(100),stk:Array(19).fill(0),pump:0,tgt:80,P:0,dec:0,T:280,lv:100,dmg:0,pr:30,valve:false,eccs:false,scram:false,rx:false,steam:false,Pe:0,MW:0,fireR:0,rad:0,fbR:9,gen:false,rpm:0,brk:false,fuse:true,byp:false,exp:false,V:200,surge:0,heat:0,arcN:0,arcT:3,arcOn:0,nextSurge:25,shake:0,fire:0,fbT:9,flash:0};
 const logs=[];function log(m){logs.unshift(m);logs.length=14;const L=logs.filter(Boolean);$('log').innerHTML=L.slice(0,5).map(x=>'<div>'+x+'</div>').join('');$('crlog').innerHTML=L.map(x=>'<div>'+x+'</div>').join('');const tt=$('toast');tt.textContent=m;tt.style.opacity=1;clearTimeout(tt._h);tt._h=setTimeout(()=>{tt.style.opacity=0},4500)}
 const nIll=()=>houses.filter(h=>h.illegal).length;
-function ui(){$('bGen').textContent='Katup turbin: '+(st.gen?'BUKA':'TUTUP');$('bGen').className=st.gen?'on':'';
+function ui(){if($('bSafe')){$('bSafe').textContent='🛡️ Mode Stabil: '+(st.safeMode?'ON ✅':'OFF');$('bSafe').className=st.safeMode?'on':''}$('bGen').textContent='Katup turbin: '+(st.gen?'BUKA':'TUTUP');$('bGen').className=st.gen?'on':'';
 $('bBrk').textContent='3. Breaker: '+(st.brk?'TUTUP':'BUKA');$('bBrk').className=st.brk?'on':'';
 $('bFuse').style.display=(st.fuse||st.byp)?'none':'';$('bByp').textContent='Tanpa sikring: '+(st.byp?'ON ⚠️':'OFF');$('bByp').className=st.byp?'danger':'';
 $('bRep').style.display=st.exp?'':'none';
 fuses.forEach(f=>{f.visible=!st.byp;f.material.color.setHex(st.fuse?0x2ecc71:0xff3030);f.material.emissive.setHex(st.fuse?0x0a3d1f:0x550000);f.rotation.z=st.fuse?0:1.2});
 brk.material.color.setHex(st.brk?0x2ecc71:0xff3030);brk.material.emissive.setHex(st.brk?0x0a3d1f:0x550000);lever.rotation.z=st.brk?0:.9;sub.visible=st.dtr;tAll.forEach(t=>t.visible=st.gtr);$('bDtr').textContent='Trafo gardu: '+(st.dtr?'ADA':'TANPA TRAFO');$('bDtr').className=st.dtr?'':'danger';$('bGtr').textContent='Trafo penaik: '+(st.gtr?'ADA':'DILEWATI');$('bGtr').className=st.gtr?'':'danger'}
+$('bSafe').onclick=()=>{audio();st.safeMode=!st.safeMode;if(st.safeMode){
+  if(st.exp){st.exp=false;st.fire=0;fb.visible=false;tAll[0].material.color.setHex(0x1d4d3a);$('bRep').style.display='none'}
+  if(st.rx){$('rRep').click()}
+  st.rbmk=false;st.scram=false;st.eccsLock=false;st.noProt=false;st.au=[1,1,1,1,1,1,1];
+  st.gen=true;st.fuse=true;st.byp=false;st.brk=true;st.exc=true;st.cool=true;st.gtr=true;st.dtr=true;st.off=true;st.arr=true;st.rcl=true;
+  st.fault=false;st.badT=0;st.surge=0;st.heat=0;st.dmg=0;st.X=0;st.I=0;
+  log('🛡️ MODE STABIL AKTIF: Reaktor, turbin, trafo & jaringan dikendalikan otomatis tanpa error/ledakan!');
+}else{
+  log('🛡️ Mode Stabil dimatikan. Kamu kembali memegang kendali penuh.');
+}ui()};
 $('bGen').onclick=()=>{audio();if(st.exp)return log('Trafo hancur! Ganti dulu.');st.gen=!st.gen;log(st.gen?'Katup turbin dibuka, tunggu turbin berputar penuh...':'Katup turbin ditutup.');ui()};
 $('bBrk').onclick=()=>{audio();if(st.exp)return log('Trafo hancur! Ganti dulu.');if(!st.brk&&st.rpm<.9)log('Peringatan: breaker ditutup saat generator belum sinkron!');st.brk=!st.brk;log(st.brk?'Breaker ditutup manual.':'Breaker dibuka.');ui()};
 $('bFuse').onclick=()=>{st.fuse=true;st.heat=0;log('Sikring baru dipasang.');ui()};
@@ -224,8 +242,9 @@ $('bHouse').onclick=()=>{const used=houses.filter(h=>h.illegal).length;if(used>=
 $('bDel').onclick=()=>{const i=houses.findIndex(h=>h.illegal);if(i<0)return;S.remove(houses[i].g);houses.splice(i,1);log('Rumah ilegal dibongkar (relokasi).')};
 $('bRep').onclick=()=>{st.exp=false;st.heat=0;st.fuse=false;st.fire=0;fb.visible=false;tAll[0].material.color.setHex(0x1d4d3a);$('bRep').style.display='none';log('Trafo baru terpasang. Nyalakan manual lagi dari awal.');ui()};
 $('vs').oninput=e=>{st.V=+e.target.value;$('vl').textContent=st.V};
-function boom(){st.exp=true;st.gen=false;st.brk=false;st.rpm=0;const p=V3(-58,6,0);emit(p,300,28,[1,.6,.15],12,2.2);emit(p,150,40,[1,1,.7],6,1.4);
-fb.visible=true;st.fbT=0;st.flash=10;st.shake=5;st.fire=12;{let n=0;for(const d of debris){if(!d.visible&&n<14){d.visible=true;d.position.set(-58,6,0);d.userData.v.set(rnd(-25,25),rnd(20,45),rnd(-25,25));n++}}}tAll[0].material.color.setHex(0x0a0a0a);st.score-=500;noise(2.5,.9);log('💥 TRAFO MELEDAK! Padam total.');ui()}
+function boom(){if(st.exp)return;st.exp=true;st.gen=false;st.brk=false;st.rpm=0;
+const p=V3(-58,6,0);emit(p,90,28,[1,.6,.15],12,1.8);emit(p,50,40,[1,1,.7],6,1.2);
+fb.visible=true;st.fbT=0;st.flash=10;st.shake=5;st.fire=12;{let n=0;for(const d of debris){if(!d.visible&&n<14){d.visible=true;d.position.set(-58,6,0);d.userData.v.set(rnd(-25,25),rnd(20,45),rnd(-25,25));n++}}}tAll[0].material.color.setHex(0x0a0a0a);st.score-=500;noise(2,.9);log('💥 TRAFO MELEDAK! Padam total.');ui()}
 function arc(h){h.dmg+=30;st.arcOn=.25;const a=condAt(h.top.x,1);a.y-=.3;arcL.userData={a,b:h.top};emit(h.top,25,12,[.7,.85,1],8,.6);noise(.2,.4)}
 // Kamera
 let th=.5,ph=1.1,rad=230,tg=V3(5,10,0);const ptr=new Map();let last=0;
@@ -252,7 +271,7 @@ $('bGtr').onclick=()=>{audio();st.gtr=!st.gtr;log(st.gtr?'Trafo penaik (GSU) dip
 // Ruang kontrol
 let crOpen=false;
 {const tb=document.createElement('div');tb.className='row';tb.style.cssText='position:sticky;top:-6px;background:#0b0e16;z-index:2;align-items:center;padding:2px 0';tb.innerHTML=['Instrumen','Reaktor','Listrik','Tantangan','Chernobyl 1986'].map((t,i)=>`<button class='tb' data-i='${i}'>${t}</button>`).join('')+`<button id='crIn'>🚪 Masuk</button><button id='crMn'>▼</button><button id='crX'>✖</button>`;$('cr').firstElementChild.remove();$('cr').prepend(tb)}
-function setDock(v){crOpen=v;$('cr').style.display=v?'block':'none';document.body.classList.toggle('dock',v)}
+function setDock(v){crOpen=v;$('cr').style.display=v?'block':'none';document.body.classList.toggle('dock',v);if(v)crUpdate()}
 $('crBtn').onclick=()=>{audio();setDock(true)};$('crX').onclick=()=>setDock(false);$('crMn').onclick=()=>$('cr').classList.toggle('mn');
 $('cr').addEventListener('click',e=>{const b=e.target.closest('.tb');if(b)showTab(+b.dataset.i)});
 const CT=[
@@ -264,7 +283,7 @@ const CT=[
 ['cCov',()=>{st.cover=!st.cover},()=>'Tutup AZ-5: '+(st.cover?'TERBUKA':'TERTUTUP'),()=>st.cover],
 ['cAZ',()=>{if(st.rx)return;if(!st.cover)return log('Buka tutup pengaman AZ-5 dulu.');if(!st.scram){st.scram=true;st.cover=false;log('AZ-5 DITEKAN! Semua batang masuk.')}},()=>'AZ-5',()=>st.scram],
 ['cAZr',()=>{if(st.scram){st.scram=false;log('AZ-5 direset.')}},()=>'Reset AZ-5',()=>false],
-['cTur',()=>$('bGen').click(),()=>'Katup turbin: '+(st.gen?'BUKA':'TUTUP'),()=>st.gen],
+['cSafe',()=>$('bSafe').click(),()=>'🛡️ Mode Stabil: '+(st.safeMode?'ON ✅':'OFF'),()=>st.safeMode],['cTur',()=>$('bGen').click(),()=>'Katup turbin: '+(st.gen?'BUKA':'TUTUP'),()=>st.gen],
 ['cExc',()=>{st.exc=!st.exc;log(st.exc?'Eksitasi generator ON.':'Eksitasi OFF: generator kehilangan medan, padam!')},()=>'Eksitasi: '+(st.exc?'ON':'OFF'),()=>st.exc],
 ['cBrk',()=>$('bBrk').click(),()=>'Breaker: '+(st.brk?'TUTUP':'BUKA'),()=>st.brk],
 ['cGtr',()=>$('bGtr').click(),()=>'Trafo penaik: '+(st.gtr?'ADA':'DILEWATI'),()=>st.gtr],
@@ -279,20 +298,29 @@ for(let i=0;i<8;i++)CT.push(['cp'+i,()=>{if(st.au[1]||st.rx)return log('Pompa di
 ['Regulator batang','Pompa MCP','Katup relief','ECCS','Air umpan','Proteksi SCRAM','Batang AR'].forEach((n,i)=>CT.push(['cA'+i,()=>{st.au[i]^=1;log(n+(st.au[i]?': OTOMATIS aktif':': NONAKTIF (manual)'))},()=>n+': '+(st.au[i]?'AUTO':'NONAKTIF'),()=>st.au[i]]));
 CT.push(['cS86',()=>scen86(),()=>'☢️ Mulai skenario 1986',()=>st.sc86]);
 function trip(m){if(!st.brk)return;st.brk=false;st.score-=30;log('⚡ TRIP: '+m);noise(.3,.4);if(st.rcl)st.rt=3;ui()}
-function fireTruck(){if(!houses.some(h=>h.fire))return log('Tidak ada kebakaran.');st.score-=20;log('🚒 Pemadam dikirim (5 dtk)...');setTimeout(()=>{houses.forEach(h=>{if(h.fire&&!h.dead){h.fire=false;h.dmg=20;h.fl.forEach(f=>h.g.remove(f));h.fl=[]}});log('Api berhasil dipadamkan.')},5000)}
+function fireTruck(){if(!houses.some(h=>h.fire))return log('Tidak ada kebakaran.');if(st._fireT>0)return log('🚒 Pemadam sudah dalam perjalanan...');st.score-=20;st._fireT=5;log('🚒 Pemadam dikirim (5 dtk)...')}
 function ev(k){
-if(k==='petir'){const x=PX[Math.floor(rnd(0,4))];emit(V3(x,30,0),120,25,[.8,.9,1],10,.8);st.flash=Math.max(st.flash,5);st.shake=Math.max(st.shake,1.5);noise(.8,.7);const b=line([V3(x+rnd(-8,8),120,rnd(-8,8)),V3(x,30,0)],0xffffff);setTimeout(()=>S.remove(b),180);
+try{
+if(k==='petir'){const x=PX[Math.floor(rnd(0,4))];emit(V3(x,30,0),65,25,[.8,.9,1],10,.8);st.flash=Math.max(st.flash,5);st.shake=Math.max(st.shake,1.5);noise(.8,.7);
+const p=boltG.attributes.position,tx=x+rnd(-12,12),tz=rnd(-12,12);
+for(let i=0;i<5;i++){const t=i/4,j=(i===0||i===4)?0:3.5;p.setXYZ(i,tx+(x-tx)*t+rnd(-j,j),120-90*t,tz-tz*t+rnd(-j,j))}
+p.needsUpdate=true;boltL.visible=true;_boltT=.22;
 if(st.arr)log('⚡ Petir menyambar menara, ditangkap arrester. Aman.');else{log('⚡ PETIR menyambar tanpa arrester! Flashover.');trip('flashover akibat petir');st.heat=Math.min(95,st.heat+35)}}
-else if(k==='kabel'){if(st.fault)return;st.fault=true;st.fs=V3(rnd(0,60),.5,rnd(-6,6));log('Kabel SUTET PUTUS jatuh ke tanah! Kirim tim perbaikan.');emit(st.fs,100,15,[1,.8,.4],10,1.2);noise(.6,.6);trip('gangguan tanah (kabel putus)')}
-else if(k==='gempa'){st.shake=Math.max(st.shake,4);noise(2,.8);log('🌋 GEMPA! Getaran kuat.');if(!st.noProt&&!st.rx&&!st.scram){st.scram=true;log('SCRAM seismik otomatis.')}houses.forEach(h=>{if(!h.dead)h.dmg+=rnd(0,15)})}
-else if(k==='luar'){if(!st.off)return;st.off=false;log('Listrik luar PUTUS! Pompa hanya hidup bila turbin/diesel jalan.');setTimeout(()=>{if(!st.off){st.off=true;log('Listrik luar pulih.')}},35000)}
+else if(k==='kabel'){if(st.fault)return;st.fault=true;st.fs=V3(rnd(0,60),.5,rnd(-6,6));log('Kabel SUTET PUTUS jatuh ke tanah! Kirim tim perbaikan.');emit(st.fs,60,15,[1,.8,.4],10,1.2);noise(.6,.6);trip('gangguan tanah (kabel putus)')}
+else if(k==='gempa'){st.shake=Math.max(st.shake,4);noise(1.5,.8);log('🌋 GEMPA! Getaran kuat.');if(!st.noProt&&!st.rx&&!st.scram){st.scram=true;log('SCRAM seismik otomatis.')}houses.forEach(h=>{if(!h.dead)h.dmg+=rnd(0,15)})}
+else if(k==='luar'){if(!st.off)return;st.off=false;log('Listrik luar PUTUS! Pompa hanya hidup bila turbin/diesel jalan.');st._luarT=35}
 else if(k==='pompa'){if(st.pump<12.5)return;st.pump=Math.max(0,st.pump-12.5);$('pump').value=st.pump;log('⚠️ Salah satu pompa MCP TRIP!')}
-else if(k==='sensor'){st.bad=Math.floor(rnd(0,4));st.badT=25;st.frz=[st.P,st.T,st.pr,st.lv][st.bad];log('Sensor '+['daya','suhu','tekanan','level'][st.bad]+' rusak, bacaan membeku!')}}
+else if(k==='sensor'){st.bad=Math.floor(rnd(0,4));st.badT=25;st.frz=[st.P,st.T,st.pr,st.lv][st.bad];log('Sensor '+['daya','suhu','tekanan','level'][st.bad]+' rusak, bacaan membeku!')}
+}catch(err){console.error(err)}}
 const MS=[{t:'Pasok 300 MW stabil 60 dtk',mw:300,s:60},{t:'Pasok 600 MW stabil 60 dtk',mw:600,s:60},{t:'Pasok 900 MW stabil 90 dtk',mw:900,s:90},{t:'Pasok 1100 MW stabil 120 dtk',mw:1100,s:120}];
 const EV=['petir','petir','petir','kabel','kabel','gempa','luar','luar','pompa','pompa','sensor','sensor'];
-function events(dt){st.dslR+=((st.dsl?1:0)-st.dslR)*Math.min(1,dt*.12);
+function events(dt){if(st.safeMode){st.evT=30;st.nextSurge=30;st.surge=0;st.heat=Math.min(st.heat,25);st.fault=false;st.badT=0;st.off=true;st._luarT=0;if(!st.exp){st.fuse=true;st.gen=true;st.exc=true;if(st.rpm>.92)st.brk=true;}}st.dslR+=((st.dsl?1:0)-st.dslR)*Math.min(1,dt*.12);
 if(st.rt>0){st.rt-=dt;if(st.rt<=0&&!st.exp){st.brk=true;log('Recloser menutup ulang breaker.');ui()}}
 if(st.fault){if(st.brk&&!st.exp)trip('gangguan kabel masih ada');if(Math.random()<.5)emit(st.fs,2,8,[1,.8,.4],10,.6);if(st.rep>0){st.rep-=dt;if(st.rep<=0){st.fault=false;st.rep=0;log('Kabel diperbaiki. Gangguan selesai.')}}}
+if(_boltT>0){_boltT-=dt;if(_boltT<=0)boltL.visible=false}
+if(st._luarT>0){st._luarT-=dt;if(st._luarT<=0&&!st.off){st.off=true;log('Listrik luar pulih.')}}
+if(st._fireT>0){st._fireT-=dt;if(st._fireT<=0){st._fireT=0;houses.forEach(h=>{if(h.fire&&!h.dead){h.fire=false;h.dmg=20;h.fl.forEach(f=>h.g.remove(f));h.fl=[]}});log('Api berhasil dipadamkan.')}}
+for(let i=0;i<19;i++){if(st.stk[i]>0){st.stk[i]-=dt;if(st.stk[i]<=0){st.stk[i]=0;log('Batang #'+(i+1)+' bebas lagi.')}}}
 st.badT=Math.max(0,st.badT-dt);
 if(st.diff>0&&!st.rx){st.evT-=dt;if(st.evT<=0){st.evT=st.diff==2?rnd(12,25):rnd(30,60);ev(EV[Math.floor(Math.random()*EV.length)])}}
 if(st.deliv>0)st.score+=st.deliv*dt*.005;
@@ -342,14 +370,14 @@ $('cInfo').innerHTML='Terkirim: '+st.deliv.toFixed(0)+' MW<br>Energi: '+Math.rou
 // Fisika reaktor
 const GL=[['P','Daya reaktor','%',150,120],['T','Suhu inti','°C',500,330],['pr','Tekanan','bar',450,185],['lv','Level air','%',100,50],['dmg','Kerusakan inti','%',100,5],['MW','Listrik','MWe',1200,9999]];
 $('gg').innerHTML=GL.map(g=>`<div>${g[1]}: <b id='g_${g[0]}'>0</b> ${g[2]}<div class='bar'><i id='gb_${g[0]}'></i></div></div>`).join('');
-function boomR(k){const s=st;s.rx=true;s.gen=false;s.brk=false;s.rpm=0;s.P=0;s.steam=false;s.Pe=0;s.MW=0;
-const p=V3(RX.x,10,0);emit(p,900,55,[1,.55,.1],10,3);emit(p,700,75,[1,1,.8],5,2);emit(p,500,30,[.2,1,.3],-1,7);emit(V3(-78,6,0),300,30,[1,.5,.1],10,2.5);
+function boomR(k){const s=st;if(s.rx)return;s.rx=true;s.gen=false;s.brk=false;s.rpm=0;s.P=0;s.steam=false;s.Pe=0;s.MW=0;
+const p=V3(RX.x,10,0);emit(p,120,55,[1,.55,.1],10,2.2);emit(p,90,75,[1,1,.8],5,1.5);emit(p,70,30,[.2,1,.3],-1,5);emit(V3(-78,6,0),60,30,[1,.5,.1],10,1.8);
 debris.forEach(d=>{d.position.set(RX.x,12,0);d.userData.v.set(rnd(-30,30),rnd(25,60),rnd(-30,30));d.visible=true});shock.visible=true;s.shk=0;
 gB.visible=false;rotor.visible=false;wall.scale.y=.25;wall.position.y=1.8;sg.rotation.z=.7;sg.position.y=5;
 fbR.visible=true;s.fbR=0;s.flash=12;s.shake=k==='lebur'?10:8;s.fireR=30;s.rad=45;
-s.score-=1000;dome.visible=false;domeM.color.setHex(0x1a1a1a);domeM.opacity=1;rods.visible=false;noise(3.5,1);
+s.score-=1000;dome.visible=false;domeM.color.setHex(0x1a1a1a);domeM.opacity=1;rods.visible=false;noise(2,1);
 log(k==='uap'?'💥 LEDAKAN UAP! Tekanan melebihi batas, bejana reaktor pecah!':'☢️ TERAS MELELEH & BERLEDAK! Kontaminasi radioaktif!');ui();$('rRep').style.display=''}
-function reactor(dt){const s=st;s.mode=s.au.every(x=>x)?1:0;s.gt+=(s.T+s.P*1.2-s.gt)*Math.min(1,dt*.03);if(s.au[6])s.ar+=(Math.min(100,Math.max(0,50-(Math.min(110,Math.max(20,(s.dem+s.surge*5)/10))-s.P)*1.2))-s.ar)*Math.min(1,dt*2);
+function reactor(dt){const s=st;if(s.safeMode){s.au=[1,1,1,1,1,1,1];s.scram=false;s.rbmk=false;s.noProt=false;s.eccsLock=false;s.stk.fill(0);s.X=0;s.I=0;s.dmg=0;if(s.T>310)s.T-=dt*15;if(s.pr>160)s.pr-=dt*25;if(s.lv<85)s.lv=85;}s.mode=s.au.every(x=>x)?1:0;s.gt+=(s.T+s.P*1.2-s.gt)*Math.min(1,dt*.03);if(s.au[6])s.ar+=(Math.min(100,Math.max(0,50-(Math.min(110,Math.max(20,(s.dem+s.surge*5)/10))-s.P)*1.2))-s.ar)*Math.min(1,dt*2);
 if(!s.rx){
 {const au=s.au;
 if(au[0]&&!s.scram){s.tgt=Math.round(Math.min(110,Math.max(20,(s.dem+s.surge*5)/10)));s.rodT=Math.min(100,Math.max(0,s.rodT-(s.tgt-s.P)*dt*.3))}
@@ -387,6 +415,7 @@ hfb.forEach(m=>{if(!m.visible)return;m.userData.t+=dt;const t=m.userData.t;m.sca
 debris.forEach(d=>{if(!d.visible)return;const v=d.userData.v;v.y-=30*dt;d.position.addScaledVector(v,dt);d.rotation.x+=dt*3;d.rotation.z+=dt*2;if(d.position.y<.5){d.position.y=.5;v.set(0,0,0)}});
 if(s.fireR>0){s.fireR-=dt;emit(V3(RX.x+rnd(-8,8),rnd(2,8),rnd(-8,8)),3,10,[1,.4,.1],-4,1.5)}
 if(s.rad>0){s.rad-=dt;emit(V3(RX.x+rnd(-6,6),rnd(8,14),rnd(-6,6)),2,5,[.2,1,.3],-1.5,4)}
+s._rxUi=(s._rxUi||0)+dt;if(s._rxUi>=0.1){s._rxUi=0;
 const v={P:s.P,T:s.T,pr:s.pr,lv:s.lv,dmg:s.dmg,MW:s.MW};if(s.badT>0)v[['P','T','pr','lv'][s.bad]]=s.frz;
 GL.forEach(g=>{const x=v[g[0]];$('g_'+g[0]).textContent=x.toFixed(0);const b=$('gb_'+g[0]);b.style.width=Math.min(100,x/g[3]*100)+'%';b.style.background=(g[0]=='lv'?x<g[4]:x>g[4])?'#ff4b4b':'#3ddc84'});
 $('rodv').textContent=s.rod.toFixed(0);$('pmv').textContent=s.pump.toFixed(0);$('tgv').textContent=s.tgt;
@@ -396,7 +425,7 @@ $('rScram').textContent=s.scram?'SCRAM AKTIF (klik: reset)':'🛑 SCRAM';
 $('rVal').textContent='Katup relief: '+(s.valve?'BUKA':'TUTUP');$('rVal').className=s.valve?'on':'';
 $('rEccs').textContent='Pompa darurat: '+(s.eccs?'ON':'OFF');$('rEccs').className=s.eccs?'on':'';
 const al=[];if(s.rx)al.push('REAKTOR HANCUR');if(s.P>120)al.push('DAYA BERLEBIH');if(s.pr>185)al.push('TEKANAN TINGGI');if(s.T>330)al.push('SUHU TINGGI');if(s.lv<50)al.push('LEVEL AIR RENDAH');if(s.dmg>0)al.push('INTI RUSAK');if(s.scram)al.push('SCRAM');
-$('ralm').textContent=al.join(' · ')}
+$('ralm').textContent=al.join(' · ')}}
 $('rMode').onclick=()=>{audio();if(st.rx)return;st.mode^=1;log(st.mode?'Mode OTOMATIS: batang, pompa, katup relief, pompa darurat & SCRAM diatur komputer.':'Mode MANUAL: semua proteksi otomatis mati! Hati-hati.')};
 $('rod').oninput=e=>{if(st.mode||st.scram||st.rx)e.target.value=st.rodT;else st.rodT=+e.target.value};
 $('pump').oninput=e=>{if(st.mode||st.rx)e.target.value=st.pump;else st.pump=+e.target.value};
@@ -409,10 +438,10 @@ $('rRep').onclick=()=>{Object.assign(st,{gt:280,ar:50,sc86:false,eccsLock:false,
 // Loop
 // === Dock, kamera & gedung kontrol 3D ===
 const H={P:[],T:[],pr:[],MW:[]},ci={th:-.43,ph:0},HK=[['P',0,150,'#ffffff'],['T',250,500,'#ff9a3c'],['pr',0,450,'#4aa8ff'],['MW',0,1200,'#3ddc84']];
-let curTab=0;function showTab(i){curTab=i;document.querySelectorAll('#cr .pn2').forEach(p=>{p.style.display=(+p.dataset.t===i||+p.dataset.t===-1)?'':'none'})}
+let curTab=0;function showTab(i){curTab=i;document.querySelectorAll('#cr .pn2').forEach(p=>{p.style.display=(+p.dataset.t===i||+p.dataset.t===-1)?'':'none'});if(crOpen)crUpdate()}
 const TM={'REAKTOR':1,'BATANG KONTROL (19)':1,'SISTEM PENDUKUNG':1,'TURBIN & GENERATOR':2,'TRAFO & GARDU':2,'PROTEKSI & PENYULANG':2,'JARINGAN & RUMAH':2,'TANTANGAN & GANGGUAN':3,'PEREKAM KEJADIAN':3,'CHERNOBYL 1986':4};
 document.querySelectorAll('#cr .pn2').forEach(p=>{const b=p.querySelector('b');p.dataset.t=b&&TM[b.textContent]!==undefined?TM[b.textContent]:0});showTab(0);
-function beep(){if(!AC)return;const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=880;g.gain.value=.04;o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.18)}
+function beep(){if(!AC)return;try{if(AC.state==='suspended')AC.resume();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=880;g.gain.value=.04;o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.18)}catch(e){}}
 function setCam(k){st.cam=k===1?1:0;const V=[[V3(5,10,0),230],0,[V3(-108,10,0),75],[V3(115,5,0),65],[V3(118,5,20),65],[V3(30,20,0),95]][k];if(V){tg=V[0];rad=V[1];th=(k==3||k==4)?-.6:.5;ph=1.1}}
 for(let i=0;i<6;i++)$('k'+i).onclick=()=>setCam(i);$('crIn').onclick=()=>{setCam(1);log('Di dalam ruang kontrol: geser untuk menoleh (kiri: jam, kanan: alarm, depan: reaktor).')};
 // gedung kontrol 3D
@@ -421,7 +450,7 @@ bx(24,.3,12,0,.15,0,bdk);bx(24,.4,12,0,7,0);bx(24,7,.4,0,3.5,6);bx(.4,7,12,-12,3
 bx(24,1.2,.4,0,.6,-6);bx(24,1.2,.4,0,6.4,-6);bx(2,4.8,.4,-11,3.6,-6);bx(2,4.8,.4,11,3.6,-6);
 bx(20,4.8,.1,0,3.6,-6,new THREE.MeshStandardMaterial({color:0x88aaff,transparent:true,opacity:.12}));
 const bil=new THREE.PointLight(0xffe0a0,.9,28);bil.position.set(bcx,6,bcz);S.add(bil);
-for(let i=-1;i<=1;i++){bx(5,1.1,1.8,i*7,.55,1.5,bdk);const t=bx(5,.15,1.6,i*7,1.2,1.5,M(0x3a4254));t.rotation.x=-.25;for(let k=0;k<14;k++){const m=new THREE.Mesh(new THREE.BoxGeometry(.25,.12,.25),new THREE.MeshBasicMaterial({color:[0xff3030,0x30ff60,0xffd24a,0x4aa8ff][k%4]}));m.position.set(bcx+i*7-2+k*.3,1.32,bcz+1.5+rnd(-.5,.5));S.add(m)}}
+for(let i=-1;i<=1;i++){bx(5,1.1,1.8,i*7,.55,1.5,bdk);const t=bx(5,.15,1.6,i*7,1.2,1.5,M(0x3a4254));t.rotation.x=-.25;for(let k=0;k<14;k++){const m=new THREE.Mesh(_bg(.25,.12,.25),new THREE.MeshBasicMaterial({color:[0xff3030,0x30ff60,0xffd24a,0x4aa8ff][k%4]}));m.position.set(bcx+i*7-2+k*.3,1.32,bcz+1.5+rnd(-.5,.5));S.add(m)}}
 const dtex=DL.map((d,i)=>{const t=new THREE.CanvasTexture(dc[i]);t.minFilter=THREE.LinearFilter;const m=new THREE.Mesh(new THREE.PlaneGeometry(2.1,2.1),new THREE.MeshBasicMaterial({map:t,transparent:true}));m.rotation.y=Math.PI/2;m.position.set(bcx-11.75,4.9-Math.floor(i/8)*2.3,bcz-4.9+(i%8)*1.4);S.add(m);return t});
 const lc=LP.map((l,i)=>{const c=document.createElement('canvas');c.width=128;c.height=48;const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;const m=new THREE.Mesh(new THREE.PlaneGeometry(1.3,.75),new THREE.MeshBasicMaterial({map:t}));m.rotation.y=-Math.PI/2;m.position.set(bcx+11.75,5.6-Math.floor(i/8)*.9,bcz-4.9+(i%8)*1.4);S.add(m);return{c,t,s:-1,l:l[0]}});
 function drawLamp(o,s){const x=o.c.getContext('2d');x.fillStyle=s==0?'#2a1a1a':s==1?'#ff2a2a':'#a01010';x.fillRect(0,0,128,48);x.strokeStyle='#555';x.strokeRect(1,1,126,46);x.fillStyle=s==0?'#7a5a5a':'#fff';x.font='bold 15px system-ui';x.textAlign='center';const w=o.l.split(' '),h=Math.ceil(w.length/2);x.fillText(w.slice(0,h).join(' '),64,20);x.fillText(w.slice(h).join(' '),64,38);o.t.needsUpdate=true}
@@ -429,7 +458,7 @@ function scText(){if(st.rx)return 'REAKTOR MELEDAK (sejarah: 01:23 dini hari).';
 function scen86(){Object.assign(st,{rbmk:true,rx:false,exp:false,P:50,dec:3.5,T:295,lv:85,dmg:0,pr:93,rod:49,rodT:49,rd:Array(19).fill(49),rt:Array(19).fill(49),stk:Array(19).fill(0),ar:50,pump:100,valve:false,eccs:false,eccsLock:true,scram:false,au:[0,0,0,0,0,0,0],noProt:true,X:45,I:100,tip:0,sp:false,bor:0,fw:75,gen:true,brk:true,fuse:true,byp:false,exc:true,off:false,dsl:false,dslR:0,rpm:1,heat:0,dem:250,surge:0,diff:0,sc86:true,steam:true,gt:300,pw:1,fault:false,fire:0,rad:0});
 dome.visible=true;gB.visible=true;rotor.visible=true;wall.scale.y=1;wall.position.y=7;sg.rotation.z=0;sg.position.y=8;debris.forEach(d=>d.visible=false);shock.visible=false;fbR.visible=false;domeM.color.setHex(0xb9bec9);domeM.opacity=.5;rods.visible=true;rebuildHouses();tAll[0].material.color.setHex(0x1d4d3a);
 $('rod').value=49;$('pump').value=100;$('rRep').style.display='none';$('bRep').style.display='none';log('SKENARIO 26 APRIL 1986: RBMK, 8 pompa, ECCS diblokir, xenon tinggi. Ikuti prosedur uji rundown turbin.');ui()}
-function crExtra(){dtex.forEach(t=>t.needsUpdate=true);LP.forEach((l,i)=>{const on=!!l[1](),s=on?(INFO.has(l[0])?1:((Date.now()>>8)&1?2:1)):0;if(lc[i].s!==s){lc[i].s=s;drawLamp(lc[i],s)}});
+function crExtra(){if(st.cam===1)dtex.forEach(t=>t.needsUpdate=true);LP.forEach((l,i)=>{const on=!!l[1](),s=on?(INFO.has(l[0])?1:((Date.now()>>8)&1?2:1)):0;if(lc[i].s!==s){lc[i].s=s;drawLamp(lc[i],s)}});
 const orm=Math.round(st.rod*.3);$('cOrm').innerHTML='Daya termal: <b>'+Math.round((st.P+st.dec)*32)+'</b> MWt · ORM: <b class="'+(orm<15?'bdc':'okc')+'">'+orm+'</b> batang (min 15)';
 for(let i=0;i<19;i++){const el=$('rv'+i);if(document.activeElement!==el)el.value=100-st.rt[i];const sp=$('rs'+i);sp.textContent=Math.round(st.rd[i]);sp.style.color=st.stk[i]?'#ff5555':''}
 $('cArv').textContent=st.ar.toFixed(0);if(document.activeElement!==$('cAr'))$('cAr').value=st.ar;
@@ -452,7 +481,7 @@ function ringT(r){if(rlock())return log('Batang diatur otomatis / SCRAM aktif.')
 $('rAllIn').onclick=()=>setRods(()=>1,100);$('rAllOut').onclick=()=>setRods(()=>1,0);$('rHalf').onclick=()=>setRods(()=>1,50);
 $('rC0').onclick=()=>ringT(0);$('rC1').onclick=()=>ringT(1);$('rC2').onclick=()=>ringT(2);
 $('rAlt').onclick=()=>{if(rlock())return log('Batang diatur otomatis / SCRAM aktif.');st.rt.forEach((_,i)=>{st.rt[i]=i%2?100:0})};
-{const o=ev;ev=k=>{if(k==='batang'){const i=Math.floor(rnd(0,19));if(st.stk[i])return;st.stk[i]=1;log('Batang kontrol #'+(i+1)+' MACET!');setTimeout(()=>{st.stk[i]=0;log('Batang #'+(i+1)+' bebas lagi.')},45000)}else o(k)}}EV.push('batang','batang');
+{const o=ev;ev=k=>{if(k==='batang'){const i=Math.floor(rnd(0,19));if(st.stk[i])return;st.stk[i]=45;log('Batang kontrol #'+(i+1)+' MACET!')}else o(k)}}EV.push('batang','batang');
 // === Alarm tetap di atas & mode PC/HP ===
 const INFO=new Set(['PROTEKSI DIBLOK','DIESEL ON','ECCS DIBLOKIR','AR NONAKTIF']);
 {const t=$('cr').firstElementChild,l=$('lamps');l.style.flex='1 1 100%';l.dataset.t=-1;t.appendChild(l);const bb=document.createElement('button');bb.textContent='⬍';bb.title='Perbesar/kecilkan';bb.onclick=()=>$('cr').classList.toggle('big');$('crMn').before(bb);showTab(curTab)}
@@ -468,8 +497,9 @@ $('mSc').onclick=()=>$('rScram').click();
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range')return;const k=e.key.toLowerCase();if(k==='c')setDock(!crOpen);else if(k==='escape')setDock(false);else if(k>='1'&&k<='6')setCam(+k-1);else if(k==='m')setMode(!document.body.classList.contains('mob'))});
 $('cS86').onclick=scen86;
 let t0=performance.now();ui();log('Selamat datang! Buka Ruang Kontrol (kiri bawah). Selesaikan misi, jaga skor, dan hadapi gangguan acak!');
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-t0)/1000)*st.ts;t0=now;reactor(dt);events(dt);
-{const rt=(st.gen&&st.steam)?1:0;st.rpm+=(rt-st.rpm)*dt*(rt?.6:.06)}rotor.rotation.z-=st.rpm*dt*14;gLamp.intensity=st.gen?1.5:0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.032,(now-t0)/1000)*st.ts;t0=now;
+try{reactor(dt);events(dt);
+{const rt=(st.gen&&st.steam)?1:0;if(st.gen&&!st.steam&&!st._tWarn){st._tWarn=1;log('⚠️ TURBIN TRIP: Katup turbin dibuka tapi uap reaktor belum siap (daya < 20% atau pompa < 20%). Naikkan daya reaktor dulu!')}else if(!st.gen||st.steam){st._tWarn=0}st.rpm+=(rt-st.rpm)*dt*(rt?.6:.06)}rotor.rotation.z-=st.rpm*dt*14;gLamp.intensity=st.gen?1.5:0;
 const powered=st.gen&&st.rpm>.9&&st.brk&&(st.fuse||st.byp)&&!st.exp&&st.exc;
 // beban
 st.nextSurge-=dt;if(st.nextSurge<0&&powered){st.surge=rnd(30,60);st.nextSurge=rnd(25,45);log('Lonjakan beban otomatis dari jaringan.')}
@@ -508,18 +538,20 @@ if(fb.visible){st.fbT+=dt;const s=1+st.fbT*9;fb.scale.setScalar(s);fb.material.o
 st.flash=Math.max(0,st.flash-dt*14);bl.intensity=st.flash*3;
 st.shake=Math.max(0,st.shake-dt*1.2);
 tAll[0].material.emissive.setHex(st.exp?0:(st.heat>50?Math.floor(st.heat*2)<<16:0));
-// partikel
-for(let i=0;i<N;i++){if(pl[i]>0){pl[i]-=dt;pv[i*3+1]-=pg[i]*dt;pp[i*3]+=pv[i*3]*dt;pp[i*3+1]=Math.max(.1,pp[i*3+1]+pv[i*3+1]*dt);pp[i*3+2]+=pv[i*3+2]*dt;const f=Math.min(1,pl[i]*2);pc[i*3]=pk[i*3]*f;pc[i*3+1]=pk[i*3+1]*f;pc[i*3+2]=pk[i*3+2]*f}else{pc[i*3]=pc[i*3+1]=pc[i*3+2]=0}}
-pgeo.attributes.position.needsUpdate=pgeo.attributes.color.needsUpdate=true;
+// partikel (hanya update jika ada partikel aktif)
+if(_pAct){let any=0;for(let i=0;i<N;i++){if(pl[i]>0){any=1;pl[i]-=dt;pv[i*3+1]-=pg[i]*dt;pp[i*3]+=pv[i*3]*dt;pp[i*3+1]=Math.max(.1,pp[i*3+1]+pv[i*3+1]*dt);pp[i*3+2]+=pv[i*3+2]*dt;const f=Math.min(1,pl[i]*2);pc[i*3]=pk[i*3]*f;pc[i*3+1]=pk[i*3+1]*f;pc[i*3+2]=pk[i*3+2]*f}else if(pc[i*3]||pc[i*3+1]||pc[i*3+2]){pc[i*3]=pc[i*3+1]=pc[i*3+2]=0}}pgeo.attributes.position.needsUpdate=pgeo.attributes.color.needsUpdate=true;if(!any)_pAct=0}
+// hemat GPU: matikan light yang intensity-nya 0
+// PointLight tetap visible=true agar Three.js tidak recompile shader saat petir/ledakan
 // suara
 if(hg)hg.gain.value=powered?.03+ck*.05:0;
-// HUD
-st.Vo=Vo;st.ld=load;$('vo').textContent=Vo.toFixed(0);$('ld').textContent=load.toFixed(0);$('fq').textContent=st.freq.toFixed(1);$('dl').textContent=st.deliv.toFixed(0);$('kw').textContent=Math.round(st.kwh).toLocaleString('id-ID');$('dv').textContent=st.dem.toFixed(0);$('ht').textContent=Math.min(100,st.heat).toFixed(0);
+// HUD & Ruang Kontrol (di-throttle ~8 FPS agar CPU ringan tanpa delay terasa)
+st.Vo=Vo;st.ld=load;st._uiT=(st._uiT||0)+dt;
+if(st._uiT>=0.12){st._uiT=0;
+$('vo').textContent=Vo.toFixed(0);$('ld').textContent=load.toFixed(0);$('fq').textContent=st.freq.toFixed(1);$('dl').textContent=st.deliv.toFixed(0);$('kw').textContent=Math.round(st.kwh).toLocaleString('id-ID');$('dv').textContent=st.dem.toFixed(0);$('ht').textContent=Math.min(100,st.heat).toFixed(0);
 $('lb').style.width=Math.min(100,load)+'%';$('lb').style.background=load>100?'#ff4b4b':'#3ddc84';$('hb').style.width=Math.min(100,st.heat)+'%';$('hb').style.background=st.heat>60?'#ff4b4b':'#ffd24a';
 $('st').textContent=st.exp?'💥 TRAFO HANCUR':powered?(load>100?'⚠️ OVERLOAD':'✅ Jaringan hidup'):'⚫ Padam';
 $('warn').textContent=(!st.dtr?'TANPA TRAFO GARDU: rumah bisa terbakar! ':'')+(!st.gtr?'TANPA TRAFO PENAIK (hanya 20 kV)! ':'')+(st.heat>50?'TRAFO KEPANASAN! ':'')+(st.brown?'Beban > pasokan (brownout)! ':'')+(ill.length?'Pelanggaran: '+ill.length+' bangunan di jalur bebas SUTET (ROW)!':'');
-// kamera
-if(crOpen||st.cam)crUpdate();const sh=st.shake;if(st.cam){const s2=sh*.4;cam.position.set(-95+rnd(-s2,s2),3.4+rnd(-s2,s2),28);cam.lookAt(-95+Math.sin(ci.th)*Math.cos(ci.ph)*10,3.4+Math.sin(ci.ph)*10,28-Math.cos(ci.th)*Math.cos(ci.ph)*10)}else{cam.position.set(tg.x+rad*Math.sin(ph)*Math.sin(th)+rnd(-sh,sh),tg.y+rad*Math.cos(ph)+rnd(-sh,sh),tg.z+rad*Math.sin(ph)*Math.cos(th));cam.lookAt(tg)}
-R.render(S,cam)}
+if(crOpen||st.cam)crUpdate()}const sh=st.shake;if(st.cam){const s2=sh*.4;cam.position.set(-95+rnd(-s2,s2),3.4+rnd(-s2,s2),28);cam.lookAt(-95+Math.sin(ci.th)*Math.cos(ci.ph)*10,3.4+Math.sin(ci.ph)*10,28-Math.cos(ci.th)*Math.cos(ci.ph)*10)}else{cam.position.set(tg.x+rad*Math.sin(ph)*Math.sin(th)+rnd(-sh,sh),tg.y+rad*Math.cos(ph)+rnd(-sh,sh),tg.z+rad*Math.sin(ph)*Math.cos(th));cam.lookAt(tg)}
+R.render(S,cam)}catch(e){console.error(e)}}
 requestAnimationFrame(loop);
 </script></body></html>
