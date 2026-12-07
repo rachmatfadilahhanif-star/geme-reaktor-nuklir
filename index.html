@@ -51,6 +51,19 @@ body.mob #cr .rv{width:26px!important;height:96px}body.mob .rc{width:34px}
 body.mob #mbar{display:flex}body.mob.dock #mbar{display:none}#cr input[type=range]{width:100%}#cr canvas{width:110px;height:110px}
 @media(max-width:700px){#hud{max-height:32vh}#rx{right:auto;left:8px;top:calc(34vh + 8px);max-height:34vh}#log{display:none}}
 #ny{display:none;position:fixed;right:8px;top:calc(40px + env(safe-area-inset-top,0px));width:min(350px,94vw);max-height:72vh;overflow:auto;background:var(--pn);border:1px solid #2c3b66;border-radius:12px;padding:10px;z-index:17}#ny.o{display:block}body.dock #ny{display:none}.nyr{display:flex;align-items:center;gap:4px;border-bottom:1px solid #222a47;padding:2px 0;font-size:12px}.nyr .nn{flex:1}.nyr b{min-width:76px;text-align:right}.nyr button{padding:2px 6px;margin:0;font-size:11px}
+html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#cr,#hud,#rx,#ny{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+body.hh #hud{display:none}body.rh #rx{display:none}body.mob #tgH,body.mob #tgR{display:none}
+@media(min-width:701px){#hud{max-height:calc(100vh - 110px - env(safe-area-inset-top,0px))}#rx,#ny{max-height:calc(100vh - 200px - env(safe-area-inset-top,0px))}}
+@media(min-width:960px){#ny{right:306px}}
+@media(max-height:520px){#log{display:none}}
+@media(max-height:520px) and (min-width:701px){#hud,#rx,#ny{max-height:calc(100vh - 56px)}}
+body.mob #ny{left:8px;right:8px;width:auto;top:calc(40px + env(safe-area-inset-top,0px));z-index:15}
+body.mob #hud,body.mob #rx,body.mob #ny{max-height:calc(100vh - 160px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 160px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+body.mob.dock #ny{display:none}
+body.mob #mbar button{flex:1 1 28%;min-width:0;padding:8px 4px;font-size:13px}
+body.mob #toast{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="hud">
@@ -199,9 +212,10 @@ const o={g,ws,illegal,top,body,roof:r,h,col,dmg:0,fire:false,burn:0,limit:6,dead
 const ILL=[[0,3],[35,-4],[68,5]];
 // Partikel
 const N=300,pp=new Float32Array(N*3),pc=new Float32Array(N*3),pv=new Float32Array(N*3),pl=new Float32Array(N),pg=new Float32Array(N),pk=new Float32Array(N*3);let pi=0,_pAct=0;
+for(let i=0;i<N;i++)pp[i*3+1]=9999;
 const pgeo=new THREE.BufferGeometry();pgeo.setAttribute('position',new THREE.BufferAttribute(pp,3));pgeo.setAttribute('color',new THREE.BufferAttribute(pc,3));
-const pts=new THREE.Points(pgeo,new THREE.PointsMaterial({size:3,sizeAttenuation:false,vertexColors:true,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));pts.frustumCulled=false;S.add(pts);
-function emit(p,n,sp,col,g,life){_pAct=1;const cnt=Math.min(n,st.vl?12:40);for(let k=0;k<cnt;k++){const i=pi++%N,a=rnd(0,6.28);const j=i*3;pp[j]=p.x;pp[j+1]=p.y;pp[j+2]=p.z;pv[j]=Math.cos(a)*sp*rnd(.1,1);pv[j+1]=sp*rnd(.1,1);pv[j+2]=Math.sin(a)*sp*rnd(.1,1);pl[i]=rnd(.4,1)*life;pg[i]=g;pk[j]=col[0];pk[j+1]=col[1];pk[j+2]=col[2]}}
+const pts=new THREE.Points(pgeo,new THREE.PointsMaterial({size:3,sizeAttenuation:false,vertexColors:true,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));pts.frustumCulled=false;pts.visible=false;S.add(pts);
+function emit(p,n,sp,col,g,life){_pAct=1;pts.visible=true;const cnt=Math.min(n,st.vl?12:40);for(let k=0;k<cnt;k++){const i=pi++%N,a=rnd(0,6.28);const j=i*3;pp[j]=p.x;pp[j+1]=p.y;pp[j+2]=p.z;pv[j]=Math.cos(a)*sp*rnd(.1,1);pv[j+1]=sp*rnd(.1,1);pv[j+2]=Math.sin(a)*sp*rnd(.1,1);pl[i]=rnd(.4,1)*life;pg[i]=g;pk[j]=col[0];pk[j+1]=col[1];pk[j+2]=col[2]}}
 // Busur listrik
 const arcG=new THREE.BufferGeometry().setFromPoints(Array.from({length:12},()=>V3()));
 const arcL=new THREE.Line(arcG,new THREE.LineBasicMaterial({color:0xcfe6ff}));arcL.visible=false;arcL.frustumCulled=false;S.add(arcL);
@@ -326,7 +340,7 @@ st.badT=Math.max(0,st.badT-dt);
 if(st.diff>0&&!st.rx){st.evT-=dt;if(st.evT<=0){st.evT=st.diff==2?rnd(12,25):rnd(30,60);ev(EV[Math.floor(Math.random()*EV.length)])}}
 if(st.deliv>0)st.score+=st.deliv*dt*.005;
 const m=MS[st.ms];if(m){if(st.deliv>=m.mw*.97&&!st.brown&&st.heat<60&&st.brk){st.mp+=dt;if(st.mp>=m.s){st.score+=200*(st.ms+1);log('✅ Misi selesai! +'+200*(st.ms+1)+' skor');st.ms++;st.mp=0}}else st.mp=Math.max(0,st.mp-dt*2)}
-st.h2=(st.h2||0)+dt;if(st.h2>.5){st.h2=0;for(const k in H){H[k].push(st[k]);if(H[k].length>160)H[k].shift()}}st.alT=(st.alT||0)-dt;if(st.alT<0&&(st.pr>185||st.T>330||st.lv<50||st.P>120||st.heat>60)){beep();st.alT=1.2}
+st.h2=(st.h2||0)+dt;if(st.h2>.5){st.h2=0;for(const k in H){H[k].push(st[k]);if(H[k].length>160)H[k].shift()}}st.alT=(st.alT||0)-dt;if(st.alT<0&&(st.pr>185||st.T>330||(st.lv<50&&!st.rx)||st.P>120||st.heat>60)){beep();st.alT=1.2}
 st.alu=(st.alu||0)-dt;if(st.alu<0){st.alu=.25;const a=LP.filter(l=>!INFO.has(l[0])&&l[1]()).map(l=>l[0]),b=$('alb');b.style.display=a.length?'block':'none';b.textContent='⚠ '+a.slice(0,3).join(' · ')+(a.length>3?' +'+(a.length-3):'');$('lamps').dataset.n=LP.filter(l=>l[1]()).length}
 $('sc').textContent=Math.round(st.score);$('ms').textContent=st.sc86?'Skenario 1986: '+scText():MS[st.ms]?'Misi: '+MS[st.ms].t+' ('+st.mp.toFixed(0)+'/'+MS[st.ms].s+'s)':'Semua misi selesai!'}
 CT.push(
@@ -359,7 +373,7 @@ function dial(c,v,a,b,lab,unit,red){const x=c.getContext('2d'),w=140,r=w/2-6,A=t
 for(let i=0;i<=10;i++){const aa=A(i/10);x.strokeStyle=(red!=null&&a+(b-a)*i/10>=red)?'#ff4b4b':'#cfd6ea';x.lineWidth=i%5?1:2;x.beginPath();x.moveTo(w/2+Math.cos(aa)*(r-8),w/2+Math.sin(aa)*(r-8));x.lineTo(w/2+Math.cos(aa)*r,w/2+Math.sin(aa)*r);x.stroke()}
 const aa=A(Math.min(1,Math.max(0,(v-a)/(b-a))));x.strokeStyle='#ffd24a';x.lineWidth=3;x.beginPath();x.moveTo(w/2,w/2);x.lineTo(w/2+Math.cos(aa)*(r-12),w/2+Math.sin(aa)*(r-12));x.stroke();
 x.fillStyle='#e6ecff';x.textAlign='center';x.font='11px system-ui';x.fillText(lab,w/2,w/2+r*.45);x.font='bold 13px system-ui';x.fillText(v.toFixed(v<100?1:0)+unit,w/2,w/2+r*.75)}
-const LP=[['TEKANAN TINGGI',()=>st.pr>185],['SUHU TINGGI',()=>st.T>330],['LEVEL AIR RENDAH',()=>st.lv<50],['DAYA BERLEBIH',()=>st.P>120],['AZ-5 / SCRAM',()=>st.scram],['XENON TINGGI',()=>st.X>60],['TURBIN TRIP',()=>st.gen&&!st.steam],['TRAFO PANAS',()=>st.heat>50],['TRAFO HILANG',()=>!st.gtr||!st.dtr],['OVERLOAD',()=>st.ld>100],['BEBAN > PASOKAN',()=>st.brown],['KEBAKARAN',()=>houses.some(h=>h.fire)],['REAKTOR HANCUR',()=>st.rx],['PROTEKSI DIBLOK',()=>st.noProt],['LISTRIK LUAR HILANG',()=>!st.off],['GANGGUAN KABEL',()=>st.fault],['SENSOR RUSAK',()=>st.badT>0],['DIESEL ON',()=>st.dslR>.8],['ORM RENDAH (<15)',()=>st.rod*.3<15&&st.P>0],['ECCS DIBLOKIR',()=>st.eccsLock],['AR NONAKTIF',()=>!st.au[6]],['RADIASI TINGGI',()=>st.rx||st.dmg>20],['TERAS TERBUKA',()=>st.lv<80]];
+const LP=[['TEKANAN TINGGI',()=>st.pr>185],['SUHU TINGGI',()=>st.T>330],['LEVEL AIR RENDAH',()=>st.lv<50&&!st.rx],['DAYA BERLEBIH',()=>st.P>120],['AZ-5 / SCRAM',()=>st.scram],['XENON TINGGI',()=>st.X>60],['TURBIN TRIP',()=>st.gen&&!st.steam],['TRAFO PANAS',()=>st.heat>50],['TRAFO HILANG',()=>!st.gtr||!st.dtr],['OVERLOAD',()=>st.ld>100],['BEBAN > PASOKAN',()=>st.brown],['KEBAKARAN',()=>houses.some(h=>h.fire)],['REAKTOR HANCUR',()=>st.rx],['PROTEKSI DIBLOK',()=>st.noProt],['LISTRIK LUAR HILANG',()=>!st.off],['GANGGUAN KABEL',()=>st.fault],['SENSOR RUSAK',()=>st.badT>0],['DIESEL ON',()=>st.dslR>.8],['ORM RENDAH (<15)',()=>st.rod*.3<15&&st.P>0],['ECCS DIBLOKIR',()=>st.eccsLock],['AR NONAKTIF',()=>!st.au[6]],['RADIASI TINGGI',()=>st.rx||st.dmg>20],['TERAS TERBUKA',()=>st.lv<80&&!st.rx]];
 $('lamps').innerHTML=LP.map((l,i)=>`<span class='lp' id='lp${i}'>${l[0]}</span>`).join('');
 function crUpdate(){DL.forEach((d,i)=>dial(dc[i],(st.badT>0&&st.bad===i)?st.frz:d[1](),d[2],d[3],d[0],d[4],d[5]));LP.forEach((l,i)=>{const e=$('lp'+i);e.classList.toggle('on',!!l[1]());e.classList.toggle('inf',INFO.has(l[0]))});
 CT.forEach(c=>{const b=$(c[0]),t=c[2]();if(b.textContent!==t)b.textContent=t;b.classList.toggle('on',!!c[3]())});
@@ -371,7 +385,7 @@ $('cInfo').innerHTML='Terkirim: '+st.deliv.toFixed(0)+' MW<br>Energi: '+Math.rou
 // Fisika reaktor
 const GL=[['P','Daya reaktor','%',150,120],['T','Suhu inti','°C',500,330],['pr','Tekanan','bar',450,185],['lv','Level air','%',100,50],['dmg','Kerusakan inti','%',100,5],['MW','Listrik','MWe',1200,9999]];
 $('gg').innerHTML=GL.map(g=>`<div>${g[1]}: <b id='g_${g[0]}'>0</b> ${g[2]}<div class='bar'><i id='gb_${g[0]}'></i></div></div>`).join('');
-function boomR(k){const s=st;if(s.rx)return;s.rx=true;s.gen=false;s.brk=false;s.rpm=0;s.P=0;s.steam=false;s.Pe=0;s.MW=0;
+function boomR(k){const s=st;if(s.rx)return;s.rx=true;s.gen=false;s.brk=false;s.rpm=0;s.P=0;s.steam=false;s.Pe=0;s.MW=0;s.T=0;s.pr=0;s.lv=0;s.dmg=0;s.dec=0;s.X=0;s.I=0;s.pump=0;s.rod=0;s.rodT=0;s.tgt=0;s.gt=0;s.ar=0;s.sf=0;s.hyd=0;s.scram=false;s.eccs=false;s.valve=false;s.tip=0;
 const p=V3(RX.x,10,0);emit(p,120,55,[1,.55,.1],10,2.2);emit(p,90,75,[1,1,.8],5,1.5);emit(p,70,30,[.2,1,.3],-1,5);emit(V3(-78,6,0),60,30,[1,.5,.1],10,1.8);
 debris.forEach(d=>{d.position.set(RX.x,12,0);d.userData.v.set(rnd(-30,30),rnd(25,60),rnd(-30,30));d.visible=true});shock.visible=true;s.shk=0;
 gB.visible=false;rotor.visible=false;wall.scale.y=.25;wall.position.y=1.8;sg.rotation.z=.7;sg.position.y=5;
@@ -407,7 +421,7 @@ s.Pe=s.steam?Math.min(120,s.P)*Math.min(1,s.pump/40)*s.rpm:0;s.MW=s.Pe*10;
 if(s.pr>420)boomR('uap');else if(s.dmg>=100)boomR('lebur')}
 const h=Math.max(0,.62-Math.min(1,(s.T-280)/220)*.6);
 coreM.emissive.setHSL(s.rx?.08:h,1,.15+.35*Math.min(1,(s.P+s.dec)/110));coreM.color.setHSL(s.rx?.05:h,.8,.35);
-rxL.color.setHSL(h,1,.5);rxL.intensity=s.rx?3:Math.min(3,s.P/35);
+rxL.color.setHSL(s.rx?.04:h,1,.5);rxL.intensity=s.rx?3:Math.min(3,s.P/35);
 rodM.forEach((m,i)=>{m.position.y=6.5+(100-s.rd[i])/100*10;m.material.color.setHex(s.stk[i]?0xff2222:(i?0x2a2a2a:0xcc3333))});wat.scale.y=Math.max(.01,s.lv/100);wat.position.y=.5+5*s.lv/100;wat.visible=!s.rx;
 if(!s.rx&&(s.sf||0)>.05&&Math.random()<s.sf*.7)emit(V3(-100+rnd(-4,4),23,-32+rnd(-4,4)),1,3,[.5,.5,.58],-1,3.5);
 if(fbR.visible){s.fbR+=dt;fbR.scale.setScalar(1+s.fbR*12);fbR.material.opacity=Math.max(0,1-s.fbR/2.4);if(s.fbR>2.4)fbR.visible=false}
@@ -418,14 +432,14 @@ if(s.fireR>0){s.fireR-=dt;emit(V3(RX.x+rnd(-8,8),rnd(2,8),rnd(-8,8)),3,10,[1,.4,
 if(s.rad>0){s.rad-=dt;emit(V3(RX.x+rnd(-6,6),rnd(8,14),rnd(-6,6)),2,5,[.2,1,.3],-1.5,4)}
 s._rxUi=(s._rxUi||0)+dt;if(s._rxUi>=0.1){s._rxUi=0;
 const v={P:s.P,T:s.T,pr:s.pr,lv:s.lv,dmg:s.dmg,MW:s.MW};if(s.badT>0)v[['P','T','pr','lv'][s.bad]]=s.frz;
-GL.forEach(g=>{const x=v[g[0]];$('g_'+g[0]).textContent=x.toFixed(0);const b=$('gb_'+g[0]);b.style.width=Math.min(100,x/g[3]*100)+'%';b.style.background=(g[0]=='lv'?x<g[4]:x>g[4])?'#ff4b4b':'#3ddc84'});
+GL.forEach(g=>{const x=v[g[0]];$('g_'+g[0]).textContent=x.toFixed(0);const b=$('gb_'+g[0]);b.style.width=Math.min(100,x/g[3]*100)+'%';b.style.background=(g[0]=='lv'?(x<g[4]&&!s.rx):x>g[4])?'#ff4b4b':'#3ddc84'});
 $('rodv').textContent=s.rod.toFixed(0);$('pmv').textContent=s.pump.toFixed(0);$('tgv').textContent=s.tgt;
-if(s.mode===1||s.scram||s.rx)$('rod').value=s.rodT;if(s.mode===1)$('pump').value=s.pump;
+if(s.mode===1||s.scram||s.rx)$('rod').value=s.rodT;if(s.mode===1||s.rx)$('pump').value=s.pump;
 $('rMode').textContent='Mode: '+(s.mode?'OTOMATIS':'MANUAL');$('rMode').className=s.mode?'on':'';
 $('rScram').textContent=s.scram?'SCRAM AKTIF (klik: reset)':'🛑 SCRAM';
 $('rVal').textContent='Katup relief: '+(s.valve?'BUKA':'TUTUP');$('rVal').className=s.valve?'on':'';
 $('rEccs').textContent='Pompa darurat: '+(s.eccs?'ON':'OFF');$('rEccs').className=s.eccs?'on':'';
-const al=[];if(s.rx)al.push('REAKTOR HANCUR');if(s.P>120)al.push('DAYA BERLEBIH');if(s.pr>185)al.push('TEKANAN TINGGI');if(s.T>330)al.push('SUHU TINGGI');if(s.lv<50)al.push('LEVEL AIR RENDAH');if(s.dmg>0)al.push('INTI RUSAK');if(s.scram)al.push('SCRAM');
+const al=[];if(s.rx)al.push('REAKTOR HANCUR');if(s.P>120)al.push('DAYA BERLEBIH');if(s.pr>185)al.push('TEKANAN TINGGI');if(s.T>330)al.push('SUHU TINGGI');if(s.lv<50&&!s.rx)al.push('LEVEL AIR RENDAH');if(!s.rx&&s.pump<10&&(s.P+s.dec)>2)al.push('POMPA MATI – ALIRAN 0');if(s.dmg>0)al.push('INTI RUSAK');if(s.scram)al.push('SCRAM');
 $('ralm').textContent=al.join(' · ')}}
 $('rMode').onclick=()=>{audio();if(st.rx)return;st.mode^=1;log(st.mode?'Mode OTOMATIS: batang, pompa, katup relief, pompa darurat & SCRAM diatur komputer.':'Mode MANUAL: semua proteksi otomatis mati! Hati-hati.')};
 $('rod').oninput=e=>{if(st.mode||st.scram||st.rx)e.target.value=st.rodT;else st.rodT=+e.target.value};
@@ -461,7 +475,7 @@ dome.visible=true;gB.visible=true;rotor.visible=true;wall.scale.y=1;wall.positio
 $('rod').value=49;$('pump').value=100;$('rRep').style.display='none';$('bRep').style.display='none';log('SKENARIO 26 APRIL 1986: RBMK, 8 pompa, ECCS diblokir, xenon tinggi. Ikuti prosedur uji rundown turbin.');ui()}
 function crExtra(){if(st.cam===1)dtex.forEach(t=>t.needsUpdate=true);LP.forEach((l,i)=>{const on=!!l[1](),s=on?(INFO.has(l[0])?1:((Date.now()>>8)&1?2:1)):0;if(lc[i].s!==s){lc[i].s=s;drawLamp(lc[i],s)}});
 const orm=Math.round(st.rod*.3);$('cOrm').innerHTML='Daya termal: <b>'+Math.round((st.P+st.dec)*32)+'</b> MWt · ORM: <b class="'+(orm<15?'bdc':'okc')+'">'+orm+'</b> batang (min 15)';
-for(let i=0;i<19;i++){const el=$('rv'+i);if(document.activeElement!==el)el.value=100-st.rt[i];const sp=$('rs'+i);sp.textContent=Math.round(st.rd[i]);sp.style.color=st.stk[i]?'#ff5555':''}
+for(let i=0;i<19;i++){const el=$('rv'+i);if(document.activeElement!==el)el.value=100-st.rt[i];const sp=$('rs'+i);sp.textContent=st.rx?0:Math.round(st.rd[i]);sp.style.color=st.stk[i]?'#ff5555':''}
 $('cArv').textContent=st.ar.toFixed(0);if(document.activeElement!==$('cAr'))$('cAr').value=st.ar;
 document.querySelectorAll('#cr .tb').forEach(b=>b.classList.toggle('on',+b.dataset.i===curTab));
 const c=$('rec');if(curTab===0){const x=c.getContext('2d');x.fillStyle='#07090e';x.fillRect(0,0,560,120);x.strokeStyle='#1d2538';for(let i=1;i<4;i++){x.beginPath();x.moveTo(0,i*30);x.lineTo(560,i*30);x.stroke()}HK.forEach(k=>{x.strokeStyle=k[3];x.beginPath();H[k[0]].forEach((v,i)=>{const X=i/159*560,Y=118-Math.min(1,Math.max(0,(v-k[1])/(k[2]-k[1])))*116;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke()})}
@@ -568,7 +582,9 @@ const vis=on?Math.ceil(SPN*Math.min(1,.25+st.P/100)):0,tm=open?1:.22,L=SPL[SPL.l
 for(let i=0;i<SPN;i++){if(i>=vis){spp[i*3+1]=-100;continue}spt[i]+=dt*(open?.28:.04);if(spt[i]>tm)spt[i]-=tm;const d=spt[i]*L;let k=1;while(k<SPL.length-1&&SPL[k]<d)k++;const f=(d-SPL[k-1])/(SPL[k]-SPL[k-1]),a=SPP[k-1],b=SPP[k];spp[i*3]=a.x+(b.x-a.x)*f+rnd(-.2,.2);spp[i*3+1]=a.y+(b.y-a.y)*f;spp[i*3+2]=a.z+(b.z-a.z)*f}
 spg.attributes.position.needsUpdate=true}
 function physTick(dt){if(st.rx||st.safeMode)return;const h=st.P+st.dec,eff=st.pump/100*st.pw*Math.min(1,st.lv/60);
-if(h>1&&eff<.3)st.lv=Math.max(0,st.lv-dt*(h/100)*5*(1-eff/.3));
+if((h>1||st.T>300)&&eff<.3)st.lv=Math.max(0,st.lv-dt*Math.max(h/100*5,Math.max(0,st.T-290)*.05)*(1-eff/.3));
+if(h>2&&eff<.05){if(!st._pW){st._pW=1;log('⚠️ POMPA PENDINGIN MATI! Aliran 0: air teras mendidih habis, suhu & tekanan naik, bisa meledak!')}}else if(eff>.3)st._pW=0;
+if(st.lv<=.5&&h>1)st.T+=dt*h*.1;
 if(st.dmg>30){st.hyd+=dt*st.dmg*.04;if(st.hyd>=100){st.hyd=0;log('💥 LEDAKAN HIDROGEN! Gas dari teras yang terlalu panas menjebol bangunan reaktor!');boomR('hid')}}else st.hyd=Math.max(0,st.hyd-dt*2)}
 const _sm=[];{for(const par of[$('hud'),$('cSc').parentElement]){const d=document.createElement('div');d.style.cssText='margin:4px 0;font-size:12px;line-height:1.4';par.appendChild(d);_sm.push(d)}}
 function stmUpd(){const why=st.rx?'reaktor hancur':(st.P+st.dec)<8?'daya reaktor terlalu rendah':st.T<281?'air belum cukup panas':st.pump<10?'pompa pendingin mati, tidak ada sirkulasi ke generator uap':'air teras habis';
@@ -663,7 +679,7 @@ $('nyW').onclick=()=>{const w=NY.filter(b=>b.wtc&&!b.dead),v=!w.every(b=>b.tr);w
 $('nyR').onclick=nyRebuild;$('nyFs').oninput=e=>{st.nyF=+e.target.value/100;$('nyFv').textContent=e.target.value};
 const nyCam=(x,y,z,r,t)=>{st.cam=0;tg=V3(x,y,z);rad=r;th=t;ph=1.15;nyP.classList.add('o')};
 $('nyK1').onclick=()=>nyCam(255,30,0,300,-.7);$('nyK2').onclick=()=>nyCam(240,90,0,210,-.9);$('nyK3').onclick=()=>nyCam(240,70,-30,190,-.5);
-{const nb=document.createElement('button');nb.id='nyBtn';nb.textContent='🗽 Kota';nb.onclick=()=>nyP.classList.toggle('o');$('tbar').appendChild(nb)}
+{const nb=document.createElement('button');nb.id='nyBtn';nb.textContent='🗽 Kota';nb.onclick=()=>{nyP.classList.toggle('o');if(nyP.classList.contains('o'))document.body.classList.remove('hudo','rxo')};$('tbar').appendChild(nb)}
 addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range')return;if(e.key.toLowerCase()==='k')nyP.classList.toggle('o')});
 {const o=ev;ev=k=>{o(k);if(k==='gempa')NY.forEach(b=>{if(!b.dead)b.dmg+=rnd(0,12)})}}
 
@@ -698,10 +714,20 @@ S.children.forEach(o=>{if(!o.isMesh||o.isInstancedMesh||dyn.has(o)||!o.visible||
 grp.forEach((a,m)=>mergeM(a,S,m));
 const by=new Map();S.children.filter(o=>o.type==='Line'&&o.geometry.attributes.position.count===2&&!CL.includes(o)).forEach(o=>{const k=o.material.color.getHex();if(!by.has(k))by.set(k,[]);by.get(k).push(o)});
 by.forEach((a,k)=>{if(a.length<2)return;const p=[];a.forEach(o=>{const q=o.geometry.attributes.position;p.push(V3(q.getX(0),q.getY(0),q.getZ(0)),V3(q.getX(1),q.getY(1),q.getZ(1)));S.remove(o)});S.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(p),new THREE.LineBasicMaterial({color:k})))})}
+// ===== LAYAR PENUH & TATA LETAK PC/HP =====
+{const tb=$('tbar'),mk=(id,t,ti,f)=>{const b=document.createElement('button');b.id=id;b.textContent=t;b.title=ti;b.onclick=f;tb.appendChild(b);return b},de=document.documentElement,isFs=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const toggleFs=()=>{try{if(isFs()){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else{const r=de.requestFullscreen||de.webkitRequestFullscreen;if(!r){log('Browser ini tidak mendukung layar penuh. iPhone: Bagikan → Tambah ke Layar Utama.');return}const p=r.call(de);if(p&&p.catch)p.catch(()=>log('Layar penuh diblokir browser. Buka halaman di tab sendiri lalu coba lagi.'))}}catch(e){log('Layar penuh tidak tersedia di browser ini.')}};
+const fs=mk('fsBtn','⛶ Penuh','Layar penuh (tombol F)',toggleFs);
+const upd=()=>{fs.textContent=isFs()?'🗗 Keluar':'⛶ Penuh';setTimeout(()=>{try{rs()}catch(e){}},150)};
+document.addEventListener('fullscreenchange',upd);document.addEventListener('webkitfullscreenchange',upd);
+mk('tgH','☰ Panel','Tampil/sembunyi panel utama',()=>document.body.classList.toggle('hh'));
+mk('tgR','☢️ Reaktor','Tampil/sembunyi panel reaktor',()=>document.body.classList.toggle('rh'));
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName)&&e.target.type!=='range')return;if(e.key.toLowerCase()==='f')toggleFs()});
+for(const id of['mHud','mRx','mCtl'])$(id).addEventListener('click',()=>nyP.classList.remove('o'))}
 try{R.compile(S,cam)}catch(e){}
 let t0=performance.now();ui();exUpd();log('Selamat datang! Buka Ruang Kontrol (kiri bawah). Selesaikan misi, jaga skor, dan hadapi gangguan acak!');
 function loop(now){requestAnimationFrame(loop);if(document.hidden)return;const el=now-t0;if(el<(st.eco?31:14))return;const dt=Math.min(.04,el/1000)*st.ts;t0=now;adapt(el);
-try{reactor(dt);events(dt);
+try{try{reactor(dt)}catch(e){_er(e)}try{events(dt)}catch(e){_er(e)}{const d={T:280,pr:30,lv:100,gt:280,ar:50,V:200};for(const k of['P','T','pr','lv','dmg','X','I','dec','pump','gt','ar','rod','rodT','fw','bor','hyd','V','heat','freq','Vo'])if(!Number.isFinite(st[k]))st[k]=d[k]!==undefined?d[k]:0}
 {const rt=(st.gen&&st.steam&&(st.sf||0)>.2)?1:0;if(st.gen&&!st.steam&&!st._tWarn){st._tWarn=1;log('⚠️ TURBIN TRIP: Katup turbin dibuka tapi uap reaktor belum siap (syarat: daya ≥ 8%, pompa ≥ 10%, level air > 30%). Naikkan daya / nyalakan pompa dulu!')}else if(!st.gen||st.steam){st._tWarn=0}st.rpm+=(rt-st.rpm)*dt*(rt?.6:.22)}rotor.rotation.z-=st.rpm*dt*14;gLamp.intensity=st.rpm>.9?1.5:0;
 const powered=st.gen&&st.rpm>.9&&st.brk&&(st.fuse||st.byp)&&!st.exp&&st.exc&&(st.sf||0)>.2&&st.MW>5;
 // beban
@@ -735,15 +761,15 @@ let on=powered&&Vo>10&&st.fd[0]&&(st.dtr||noT);if(on&&flick)on=Math.random()<.65
 const c=h.fire?(Math.random()<.7?0xff6a00:0xffcc33):on?(noT&&Math.random()<.5?0xffffff:0xffd27a):0x1a1d28;h.ws.forEach(m=>m.color.setHex(c));
 if(h.fire){h.fl.forEach(f=>{f.scale.set(1,rnd(.7,1.4),1)});emit(V3(h.g.position.x+rnd(-2,2),h.h+2,h.g.position.z+rnd(-2,2)),1,5,[1,.45,.1],-5,1.6)}
 if(noT&&Math.random()<.04*Vo/100)emit(V3(h.g.position.x+rnd(-3,3),rnd(1,h.h),h.g.position.z+2.7),3,8,[.8,.9,1],6,.5)});
-nyTick(dt,powered,Vo);
+try{nyTick(dt,powered,Vo)}catch(e){_er(e)}
 // ledakan/api
 if(st.fire>0){st.fire-=dt;if(Math.random()<.7)emit(V3(-58+rnd(-2,2),6,rnd(-2,2)),2,8,[1,.4+Math.random()*.3,.1],-3,1.2)}
 if(fb.visible){st.fbT+=dt;const s=1+st.fbT*9;fb.scale.setScalar(s);fb.material.opacity=Math.max(0,1-st.fbT/1.8);if(st.fbT>1.8)fb.visible=false}
-st.flash=Math.max(0,st.flash-dt*14);if(st.orb&&!st.cam&&!ptr.size)th+=dt*.12;treeTick(dt);if(st.vl)st.flash=0;bl.intensity=st.flash*3;
+st.flash=Math.max(0,st.flash-dt*14);if(st.orb&&!st.cam&&!ptr.size)th+=dt*.12;try{treeTick(dt)}catch(e){_er(e)}if(st.vl)st.flash=0;bl.intensity=st.flash*3;
 st.shake=Math.max(0,st.shake-dt*1.2);
 tAll[0].material.emissive.setHex(st.exp?0:(st.heat>50?Math.floor(st.heat*2)<<16:0));
 // partikel (hanya update jika ada partikel aktif)
-if(_pAct){let any=0;for(let i=0;i<N;i++){if(pl[i]>0){any=1;pl[i]-=dt;pv[i*3+1]-=pg[i]*dt;pp[i*3]+=pv[i*3]*dt;pp[i*3+1]=Math.max(.1,pp[i*3+1]+pv[i*3+1]*dt);pp[i*3+2]+=pv[i*3+2]*dt;const f=Math.min(1,pl[i]*2);pc[i*3]=pk[i*3]*f;pc[i*3+1]=pk[i*3+1]*f;pc[i*3+2]=pk[i*3+2]*f}else if(pc[i*3]||pc[i*3+1]||pc[i*3+2]){pc[i*3]=pc[i*3+1]=pc[i*3+2]=0}}pgeo.attributes.position.needsUpdate=pgeo.attributes.color.needsUpdate=true;if(!any)_pAct=0}
+if(_pAct){let any=0;for(let i=0;i<N;i++){if(pl[i]>0){any=1;pl[i]-=dt;pv[i*3+1]-=pg[i]*dt;pp[i*3]+=pv[i*3]*dt;pp[i*3+1]=Math.max(.1,pp[i*3+1]+pv[i*3+1]*dt);pp[i*3+2]+=pv[i*3+2]*dt;const f=Math.min(1,pl[i]*2);pc[i*3]=pk[i*3]*f;pc[i*3+1]=pk[i*3+1]*f;pc[i*3+2]=pk[i*3+2]*f}else if(pc[i*3]||pc[i*3+1]||pc[i*3+2]||pp[i*3+1]<9000){pc[i*3]=pc[i*3+1]=pc[i*3+2]=0;pp[i*3+1]=9999}}pgeo.attributes.position.needsUpdate=pgeo.attributes.color.needsUpdate=true;if(!any){_pAct=0;pts.visible=false}}
 // hemat GPU: matikan light yang intensity-nya 0
 // PointLight tetap visible=true agar Three.js tidak recompile shader saat petir/ledakan
 // suara
@@ -755,7 +781,7 @@ $('vo').textContent=Vo.toFixed(0);$('ld').textContent=load.toFixed(0);$('fq').te
 $('lb').style.width=Math.min(100,load)+'%';$('lb').style.background=load>100?'#ff4b4b':'#3ddc84';$('hb').style.width=Math.min(100,st.heat)+'%';$('hb').style.background=st.heat>60?'#ff4b4b':'#ffd24a';
 $('st').textContent=st.exp?'💥 TRAFO HANCUR':powered?(load>100?'⚠️ OVERLOAD':'✅ Jaringan hidup'):'⚫ Padam';
 $('warn').textContent=(!st.dtr?'TANPA TRAFO GARDU: rumah bisa terbakar! ':'')+(!st.gtr?'TANPA TRAFO PENAIK (hanya 20 kV)! ':'')+(st.heat>50?'TRAFO KEPANASAN! ':'')+(st.brown?'Beban > pasokan (brownout)! ':'')+(ill.length?'Pelanggaran: '+ill.length+' bangunan di jalur bebas SUTET (ROW)!':'');
-exUpd();if(crOpen||st.cam)crUpdate()}const sh=st.shake;if(st.cam){const s2=sh*.4;cam.position.set(-95+rnd(-s2,s2),3.4+rnd(-s2,s2),28);cam.lookAt(-95+Math.sin(ci.th)*Math.cos(ci.ph)*10,3.4+Math.sin(ci.ph)*10,28-Math.cos(ci.th)*Math.cos(ci.ph)*10)}else{cam.position.set(tg.x+rad*Math.sin(ph)*Math.sin(th)+rnd(-sh,sh),tg.y+rad*Math.cos(ph)+rnd(-sh,sh),tg.z+rad*Math.sin(ph)*Math.cos(th));cam.lookAt(tg)}
+try{exUpd();if(crOpen||st.cam)crUpdate()}catch(e){_er(e)}}const sh=st.shake;if(st.cam){const s2=sh*.4;cam.position.set(-95+rnd(-s2,s2),3.4+rnd(-s2,s2),28);cam.lookAt(-95+Math.sin(ci.th)*Math.cos(ci.ph)*10,3.4+Math.sin(ci.ph)*10,28-Math.cos(ci.th)*Math.cos(ci.ph)*10)}else{cam.position.set(tg.x+rad*Math.sin(ph)*Math.sin(th)+rnd(-sh,sh),tg.y+rad*Math.cos(ph)+rnd(-sh,sh),tg.z+rad*Math.sin(ph)*Math.cos(th));cam.lookAt(tg)}
 }catch(e){_er(e)}try{R.render(S,cam)}catch(e){}}
 requestAnimationFrame(loop);
 </script></body></html>
