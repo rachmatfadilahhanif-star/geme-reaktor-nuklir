@@ -171,7 +171,10 @@ const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
 const gr=new THREE.Mesh(new THREE.PlaneGeometry(700,450),M(0x16301c));gr.rotation.x=-Math.PI/2;S.add(gr);
 const row=new THREE.Mesh(new THREE.PlaneGeometry(175,24),new THREE.MeshBasicMaterial({color:0xff2222,transparent:true,opacity:.2}));
 row.rotation.x=-Math.PI/2;row.position.set(37,.08,0);S.add(row);
-const TR=[];{const _cgTree=new THREE.ConeGeometry(2.2,6,7),_mTrunk=M(0x4a3320),_mLeaf=M(0x14401f);for(let i=0;i<28;i++){const x=rnd(-120,180),z=rnd(-120,120);if(Math.abs(z)<16&&x>-90&&x<140)continue;cyl(.4,.5,3,x,1.5,z,_mTrunk);const t=new THREE.Mesh(_cgTree,_mLeaf);t.position.set(x,6,z);S.add(t);TR.push({t,x,z,b:0,dead:0,m:_mLeaf})}}
+const TR=[];{const _cgTree=new THREE.ConeGeometry(2.2,6,7),_mTrunk=M(0x4a3320),_mLeaf=M(0x14401f);// zona terlarang pohon (reaktor, menara pendingin, rumah, ruang kontrol, aula generator, jalur SUTET, kota) + jarak aman jari-jari pohon
+const _TZc=[[-108,0,17],[-100,-32,14],[105,18,8],[118,22,8],[132,16,8],[105,-18,8],[118,-24,8],[132,-16,8]],_TZr=[[-125,160,-16,16],[-93,-62,-24,10],[-111,-79,18,38]];
+const treeOK=(x,z)=>{if(x>138)return false;for(const c of _TZc)if(Math.hypot(x-c[0],z-c[1])<c[2])return false;for(const r of _TZr)if(x>r[0]&&x<r[1]&&z>r[2]&&z<r[3])return false;return true};
+for(let i=0,n=0,tries=0;n<28&&tries<600;tries++){let x=rnd(-125,138),z=rnd(-120,120);if(!treeOK(x,z))continue;n++;cyl(.4,.5,3,x,1.5,z,_mTrunk);const t=new THREE.Mesh(_cgTree,_mLeaf);t.position.set(x,6,z);S.add(t);TR.push({t,x,z,b:0,dead:0,m:_mLeaf})}}
 // Generator
 const gB=box(16,9,11,-78,4.5,0,M(0x4b5563,{transparent:true,opacity:.5}));
 const TX=-78,TY=4.2,TZ=-3,ZH=TZ+.65,ZL=TZ-.65; // poros turbin (sisi kondensor, z=-3) + stator generator biru (z=+3) satu poros
